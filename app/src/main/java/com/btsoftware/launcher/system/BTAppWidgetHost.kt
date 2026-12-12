@@ -29,13 +29,13 @@ class BTAppWidgetHost(context: Context) : AppWidgetHost(context.applicationConte
     }
 
     fun persistWidget(id: Int) {
-        val ids = savedWidgetIds().toMutableSet().apply { add(id.toString()) }
+        val ids = prefs.getStringSet(KEY_IDS, emptySet()).orEmpty().toMutableSet().apply { add(id.toString()) }
         prefs.edit().putStringSet(KEY_IDS, ids).apply()
     }
 
     fun deleteWidget(id: Int) {
         runCatching { deleteAppWidgetId(id) }
-        val ids = savedWidgetIds().toMutableSet().apply { remove(id.toString()) }
+        val ids = prefs.getStringSet(KEY_IDS, emptySet()).orEmpty().toMutableSet().apply { remove(id.toString()) }
         prefs.edit().putStringSet(KEY_IDS, ids).remove("height_$id").apply()
     }
 

@@ -19,7 +19,7 @@ fun BTShieldPanel() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var apps by remember { mutableStateOf(emptyList<ShieldApp>()) }
-    val selected = remember { mutableStateSetOf<String>() }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var message by remember { mutableStateOf("") }
     val manager = remember { BTShieldManager(context) }
     LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { manager.installedApps() } }
@@ -35,7 +35,7 @@ fun BTShieldPanel() {
                         Text(app.packageName, style = MaterialTheme.typography.labelSmall)
                     }
                     if (app.protected) Text("🔒", modifier = Modifier.padding(12.dp))
-                    else if (!app.system) Checkbox(app.packageName in selected, { checked -> if (checked) selected.add(app.packageName) else selected.remove(app.packageName) })
+                    else if (!app.system) Checkbox(checked = app.packageName in selected, onCheckedChange = { checked -> selected = if (checked) selected + app.packageName else selected - app.packageName })
                 }
             }
         }
@@ -43,7 +43,7 @@ fun BTShieldPanel() {
             val targets = selected.toSet()
             scope.launch {
                 val stopped = withContext(Dispatchers.IO) { manager.stopSelected(targets) }
-                selected.clear()
+                selected = emptySet()
                 val freedMb = withContext(Dispatchers.IO) { manager.clearInternalCache() / (1024 * 1024) }
                 message = "Requested stop for ${stopped.size} selected apps • Freed $freedMb MB • BT apps protected"
             }

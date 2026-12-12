@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.util.Xml
 import androidx.core.graphics.drawable.toBitmap
+import com.btsoftware.launcher.data.AppInfo
 import org.xmlpull.v1.XmlPullParser
 import java.util.concurrent.ConcurrentHashMap
 
