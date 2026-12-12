@@ -1,0 +1,3 @@
+# Startup paths for ART profile-guided compilation.
+HSPLcom/btsoftware/launcher/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/btsoftware/launcher/system/AppRepository;->refresh()V

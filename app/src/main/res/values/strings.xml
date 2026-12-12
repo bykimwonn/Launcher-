@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">BT Launcher</string>
+    <string name="accessibility_description">Optional screen lock shortcut. Enable only if you want BT Launcher to provide this action.</string>
+</resources>
