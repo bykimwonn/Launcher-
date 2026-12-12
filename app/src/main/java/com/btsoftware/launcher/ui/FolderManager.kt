@@ -5,7 +5,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.snapshots.SnapshotStateSet
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -53,10 +52,8 @@ fun FolderManager(apps: List<AppInfo>, dao: LauncherDao, onLaunch: (AppInfo) -> 
 @Composable
 private fun FolderEditor(apps: List<AppInfo>, folder: StoredFolder?, onDismiss: () -> Unit, onLaunch: ((AppInfo) -> Unit)? = null, onSave: (String, Set<String>) -> Unit) {
     var name by remember(folder?.id) { mutableStateOf(folder?.name.orEmpty()) }
-    val selected: SnapshotStateSet<String> = remember(folder?.id) {
-        mutableStateSetOf<String>().apply {
-            addAll(folder?.packageNames.orEmpty().split('|').filter { it.isNotBlank() })
-        }
+    var selected by remember(folder?.id) {
+        mutableStateOf(folder?.packageNames.orEmpty().split('|').filter { it.isNotBlank() }.toSet())
     }
     var editingApps by remember(folder?.id) { mutableStateOf(folder == null) }
     Dialog(onDismissRequest = onDismiss) {
@@ -76,7 +73,7 @@ private fun FolderEditor(apps: List<AppInfo>, folder: StoredFolder?, onDismiss: 
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(app.label, modifier = Modifier.weight(1f), maxLines = 1)
                                 Checkbox(checked = app.packageName in selected, onCheckedChange = { checked ->
-                                    if (checked) selected.add(app.packageName) else selected.remove(app.packageName)
+                                    selected = if (checked) selected + app.packageName else selected - app.packageName
                                 })
                             }
                         }

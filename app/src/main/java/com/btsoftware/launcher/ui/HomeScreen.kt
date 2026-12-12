@@ -3,6 +3,7 @@ package com.btsoftware.launcher.ui
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -41,6 +42,7 @@ import com.btsoftware.launcher.system.AppSearch
 import com.btsoftware.launcher.system.IconPackRepository
 import com.btsoftware.launcher.system.QuickMath
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -195,6 +197,7 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppTile(app: AppInfo, iconMask: String, iconPackPackage: String, iconPacks: IconPackRepository, onClick: () -> Unit, onLongClick: () -> Unit) {
     val context = LocalContext.current
