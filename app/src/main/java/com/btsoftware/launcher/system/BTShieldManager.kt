@@ -30,10 +30,11 @@ class BTShieldManager(private val context: Context) {
         return safe
     }
 
-    fun cacheBytes(): Long = runCatching { context.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() } }.getOrDefault(0L)
+    fun cacheBytes(): Long = runCatching { cacheDirectories().sumOf { root -> root.walkTopDown().filter { it.isFile }.sumOf { it.length() } } }.getOrDefault(0L)
     fun clearInternalCache(): Long {
         val before = cacheBytes()
-        runCatching { context.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
+        runCatching { cacheDirectories().forEach { root -> root.listFiles()?.forEach { it.deleteRecursively() } } }
         return (before - cacheBytes()).coerceAtLeast(0)
     }
+    private fun cacheDirectories() = listOfNotNull(context.cacheDir, context.externalCacheDir)
 }

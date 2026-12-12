@@ -12,12 +12,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.btsoftware.launcher.data.LauncherConfig
+import com.btsoftware.launcher.system.IconPackRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun BTControlCenter(config: LauncherConfig, update: (LauncherConfig) -> Unit, onClose: () -> Unit, onWallpaper: () -> Unit) {
     val tabs = listOf("Modules", "Sidebar & Gestures", "Themes & Wallpaper", "BT Shield & Cleaner")
     var selected by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val iconPackRepository = remember { IconPackRepository(context) }
+    var iconPacks by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    LaunchedEffect(selected) { if (selected == 2) iconPacks = withContext(Dispatchers.IO) { iconPackRepository.findInstalledPacks() } }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background.copy(alpha = .97f)) {
         Column(Modifier.fillMaxSize().padding(20.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -37,27 +43,62 @@ fun BTControlCenter(config: LauncherConfig, update: (LauncherConfig) -> Unit, on
                         ToggleRow("Thermal / Performance Monitor", config.monitorEnabled) { update(config.copy(monitorEnabled = it)) }
                         ToggleRow("Bottom Command Bar", config.commandBarEnabled) { update(config.copy(commandBarEnabled = it)) }
                         ToggleRow("Lock-screen Island", config.lockScreenIslandEnabled) { update(config.copy(lockScreenIslandEnabled = it)) }
+                        Text("Home grid", style = MaterialTheme.typography.titleMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(4 to 5, 4 to 6, 5 to 6).forEach { (columns, rows) ->
+                                OutlinedButton(onClick = { update(config.copy(gridColumns = columns, gridRows = rows)) }) { Text("${columns}×$rows") }
+                            }
+                        }
+                        Text("Battery indicator", style = MaterialTheme.typography.titleMedium)
+                        listOf("Bold Numeric Pill", "Ring Gauge", "Minimalist Text", "Hidden").forEach { style ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(style, Modifier.padding(top = 12.dp)); RadioButton(config.batteryIndicatorStyle == style, { update(config.copy(batteryIndicatorStyle = style)) })
+                            }
+                        }
+                        Text("App icon mask", style = MaterialTheme.typography.titleMedium)
+                        listOf("Squircle", "Circle", "Rounded Square", "Teardrop").forEach { mask ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(mask, Modifier.padding(top = 12.dp)); RadioButton(config.iconMask == mask, { update(config.copy(iconMask = mask)) })
+                            }
+                        }
+                        Button(onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } }, modifier = Modifier.fillMaxWidth()) { Text("Choose default Home app") }
                     }
                     1 -> {
                         Text("Swipe inward from the right edge to open the sidebar.")
-                        ToggleRow("Right-hand edge", true) { }
-                        Text("Trigger width: 4 dp"); Slider(4f, {}, valueRange = 2f..12f)
-                        Text("Trigger opacity"); Slider(.4f, {}, valueRange = .1f..1f)
-                        ToggleRow("Double-tap to lock (requires Accessibility access)", false) { }
+                        ToggleRow("Right-hand edge", !config.sidebarOnLeft) { update(config.copy(sidebarOnLeft = !it)) }
+                        Text("Sidebar width: ${config.sidebarWidthDp} dp"); Slider(config.sidebarWidthDp.toFloat(), { update(config.copy(sidebarWidthDp = it.toInt())) }, valueRange = 180f..300f)
+                        Text("Trigger width: ${config.triggerWidthDp} dp"); Slider(config.triggerWidthDp.toFloat(), { update(config.copy(triggerWidthDp = it.toInt())) }, valueRange = 2f..12f)
+                        Text("Trigger opacity: ${(config.triggerOpacity * 100).toInt()}%"); Slider(config.triggerOpacity, { update(config.copy(triggerOpacity = it)) }, valueRange = .1f..1f)
+                        ToggleRow("Double-tap to lock (requires Accessibility access)", config.doubleTapToLock) { update(config.copy(doubleTapToLock = it)) }
+                        Text("App drawer swipe sensitivity: ${config.drawerSensitivity}"); Slider(config.drawerSensitivity.toFloat(), { update(config.copy(drawerSensitivity = it.toInt())) }, valueRange = 16f..120f)
+                        ToggleRow("Show sidebar over other apps (requires overlay permission)", config.globalOverlayEnabled) { enabled ->
+                            update(config.copy(globalOverlayEnabled = enabled))
+                            if (enabled && !Settings.canDrawOverlays(context)) {
+                                runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))) }
+                            } else if (!enabled) com.btsoftware.launcher.service.EdgeOverlayService.stop(context)
+                            else com.btsoftware.launcher.service.EdgeOverlayService.start(context)
+                        }
                         Text("Pinned apps are discovered from installed launchable apps.")
                     }
                     2 -> {
                         val themes = listOf("Tactile Glass HUD", "AMOLED Stealth", "Cyber Dev Terminal", "Material You Dynamic", "Monochrome Study Focus")
                         themes.forEach { theme -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(theme); RadioButton(config.theme == theme, { update(config.copy(theme = theme)) }) } }
-                        ToggleRow("Auto-monochrome schedule (03:00–05:30)", false) { }
+                        Text("Icon packs (appfilter.xml)", style = MaterialTheme.typography.titleMedium)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("System icons"); RadioButton(config.iconPackPackage.isBlank(), { update(config.copy(iconPackPackage = "")) }) }
+                        iconPacks.forEach { (packageName, label) ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(label, Modifier.weight(1f).padding(top = 12.dp), maxLines = 1)
+                                RadioButton(config.iconPackPackage == packageName, { update(config.copy(iconPackPackage = packageName)) })
+                            }
+                        }
+                        ToggleRow("Auto-monochrome schedule (03:00–05:30)", config.autoMonochrome) { update(config.copy(autoMonochrome = it)) }
                         Button(onClick = onWallpaper, Modifier.fillMaxWidth()) { Text("Open Perfect-Fit Wallpaper Studio") }
                     }
                     else -> {
-                        Text("BT Shield automatically protects com.btsoftware packages and apps whose labels contain BT.")
-                        Text("Protected BT packages are never included in the one-tap cleanup.")
+                        BTShieldPanel()
                         Button(onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) } }) { Text("App permissions & battery settings") }
                         Button(onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }) { Text("Notification access") }
-                        Text("Cleanup is limited to this launcher's own cache. Android restricts clearing other apps' data.")
+                        Button(onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }) { Text("Accessibility shortcuts") }
                     }
                 }
                 if (selected == 0 || selected == 1) {

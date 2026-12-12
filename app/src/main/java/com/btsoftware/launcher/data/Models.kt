@@ -14,7 +14,21 @@ data class BatteryTelemetry(val percent: Int = 0, val currentMa: Int = 0, val vo
 }
 
 @Immutable
-data class PerfMetrics(val usedMemoryMb: Long = 0, val totalMemoryMb: Long = 0, val batteryTempC: Float = 0f) {
+data class NetworkTelemetry(val wifi: Boolean = false, val cellular: Boolean = false, val internet: Boolean = false)
+
+@Immutable
+data class MediaTelemetry(
+    val title: String = "",
+    val artist: String = "",
+    val packageName: String = "",
+    val playing: Boolean = false,
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val artwork: android.graphics.Bitmap? = null
+)
+
+@Immutable
+data class PerfMetrics(val usedMemoryMb: Long = 0, val totalMemoryMb: Long = 0, val batteryTempC: Float = 0f, val thermalTempC: Float = 0f, val cacheMb: Long = 0) {
     val memoryPercent: Int get() = if (totalMemoryMb == 0L) 0 else (usedMemoryMb * 100 / totalMemoryMb).toInt().coerceIn(0, 100)
 }
 
@@ -30,7 +44,18 @@ data class LauncherConfig(
     val monitorEnabled: Boolean = true,
     val commandBarEnabled: Boolean = true,
     val lockScreenIslandEnabled: Boolean = true,
-    val theme: String = "Tactile Glass HUD"
+    val theme: String = "Tactile Glass HUD",
+    val batteryIndicatorStyle: String = "Bold Numeric Pill",
+    val sidebarOnLeft: Boolean = false,
+    val sidebarWidthDp: Int = 220,
+    val triggerWidthDp: Int = 4,
+    val triggerOpacity: Float = 0.4f,
+    val doubleTapToLock: Boolean = false,
+    val drawerSensitivity: Int = 48,
+    val autoMonochrome: Boolean = false,
+    val globalOverlayEnabled: Boolean = false,
+    val iconMask: String = "Squircle",
+    val iconPackPackage: String = ""
 )
 
 @Immutable
