@@ -19,7 +19,14 @@ class BTAppWidgetHost(context: Context) : AppWidgetHost(context.applicationConte
         manager.bindAppWidgetIdIfAllowed(id, provider, options)
 
     fun savedHeightDp(id: Int): Int = prefs.getInt("height_$id", 220).coerceIn(120, 500)
-    fun saveHeightDp(id: Int, heightDp: Int) { prefs.edit().putInt("height_$id", heightDp.coerceIn(120, 500)).apply() }
+    fun saveHeightDp(id: Int, heightDp: Int) {
+        val height = heightDp.coerceIn(120, 500)
+        prefs.edit().putInt("height_$id", height).apply()
+        runCatching { manager.updateAppWidgetOptions(id, Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, height)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height)
+        }) }
+    }
 
     fun persistWidget(id: Int) {
         val ids = savedWidgetIds().toMutableSet().apply { add(id.toString()) }
@@ -29,7 +36,7 @@ class BTAppWidgetHost(context: Context) : AppWidgetHost(context.applicationConte
     fun deleteWidget(id: Int) {
         runCatching { deleteAppWidgetId(id) }
         val ids = savedWidgetIds().toMutableSet().apply { remove(id.toString()) }
-        prefs.edit().putStringSet(KEY_IDS, ids).apply()
+        prefs.edit().putStringSet(KEY_IDS, ids).remove("height_$id").apply()
     }
 
     fun createWidgetView(id: Int): AppWidgetHostView? {

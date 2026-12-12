@@ -24,6 +24,7 @@ import com.btsoftware.launcher.system.BTSystemMonitor
 import com.btsoftware.launcher.system.BTMediaController
 import com.btsoftware.launcher.system.BTAppWidgetHost
 import com.btsoftware.launcher.system.NetworkMonitor
+import com.btsoftware.launcher.system.BTCallMonitor
 import com.btsoftware.launcher.ui.HomeScreen
 import com.btsoftware.launcher.service.BTNotificationService
 import kotlinx.coroutines.delay
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var mediaController: BTMediaController
     private lateinit var widgetHost: BTAppWidgetHost
     private lateinit var networkMonitor: NetworkMonitor
+    private lateinit var callMonitor: BTCallMonitor
     private lateinit var preferences: LauncherPreferencesRepository
     @Volatile private var monitorFeatureEnabled = true
     @Volatile private var alarmFeatureEnabled = false
@@ -55,6 +57,7 @@ class MainActivity : ComponentActivity() {
         mediaController = BTMediaController(this)
         widgetHost = BTAppWidgetHost(this)
         networkMonitor = NetworkMonitor(this)
+        callMonitor = BTCallMonitor(this)
         preferences = LauncherPreferencesRepository(this)
         setContent {
             val config by preferences.config.collectAsState(initial = com.btsoftware.launcher.data.LauncherConfig())
@@ -73,6 +76,7 @@ class MainActivity : ComponentActivity() {
             val media by mediaController.media.collectAsState()
             val unreadCount by BTNotificationService.unreadCount.collectAsState()
             val network by networkMonitor.network.collectAsState()
+            val callState by callMonitor.callState.collectAsState()
             val metrics by produceState(initialValue = monitor.memoryMetrics(), key1 = config.monitorEnabled) {
                 if (config.monitorEnabled) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     while (true) { value = withContext(Dispatchers.IO) { monitor.memoryMetrics() }; delay(10_000) }
@@ -92,11 +96,13 @@ class MainActivity : ComponentActivity() {
                 else -> darkColorScheme(primary = Color(0xFFBDB2FF), secondary = Color(0xFF8CCBFF), background = Color(0xAA101116), surface = Color(0xDD20212A), onSurface = Color.White)
             }
             MaterialTheme(colorScheme = colors) {
-                HomeScreen(apps, battery, media, widgetHost, unreadCount, network, config, metrics, { transform ->
+                HomeScreen(apps, battery, media, widgetHost, unreadCount, network, callState, config, metrics, { transform ->
                     lifecycleScope.launch { preferences.update { transform } }
                 }, onBoost = {
-                    val freed = com.btsoftware.launcher.system.BTShieldManager(this).clearInternalCache() / (1024 * 1024)
-                    android.widget.Toast.makeText(this, "Freed $freed MB • BT Apps Protected", android.widget.Toast.LENGTH_SHORT).show()
+                    lifecycleScope.launch {
+                        val freed = withContext(Dispatchers.IO) { com.btsoftware.launcher.system.BTShieldManager(this@MainActivity).clearInternalCache() / (1024 * 1024) }
+                        android.widget.Toast.makeText(this@MainActivity, "Freed $freed MB • BT Apps Protected", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }, onLock = { com.btsoftware.launcher.service.BTLauncherAccessibilityService.active?.lockScreen() },
                     onMediaPlayPause = mediaController::playPause, onMediaNext = mediaController::next, onMediaPrevious = mediaController::previous, onMediaSeek = mediaController::seek)
             }
@@ -107,6 +113,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         if (::monitor.isInitialized) monitor.setEnabled(monitorFeatureEnabled || alarmFeatureEnabled)
         if (::networkMonitor.isInitialized) networkMonitor.start()
+        if (::callMonitor.isInitialized) callMonitor.start()
         if (::mediaController.isInitialized) mediaController.start()
         if (::widgetHost.isInitialized) runCatching { widgetHost.startListening() }
         if (::preferences.isInitialized) lifecycleScope.launch {
@@ -115,6 +122,7 @@ class MainActivity : ComponentActivity() {
             else if (!enabled) com.btsoftware.launcher.service.EdgeOverlayService.stop(this@MainActivity)
         }
     }
-    override fun onStop() { if (::monitor.isInitialized) monitor.setEnabled(alarmFeatureEnabled); if (::networkMonitor.isInitialized) networkMonitor.stop(); if (::mediaController.isInitialized) mediaController.stop(); if (::widgetHost.isInitialized) runCatching { widgetHost.stopListening() }; super.onStop() }
+    override fun onResume() { super.onResume(); if (::callMonitor.isInitialized) callMonitor.start() }
+    override fun onStop() { if (::monitor.isInitialized) monitor.setEnabled(alarmFeatureEnabled); if (::networkMonitor.isInitialized) networkMonitor.stop(); if (::callMonitor.isInitialized) callMonitor.stop(); if (::mediaController.isInitialized) mediaController.stop(); if (::widgetHost.isInitialized) runCatching { widgetHost.stopListening() }; super.onStop() }
     override fun onDestroy() { if (::appRepository.isInitialized) appRepository.close(); super.onDestroy() }
 }

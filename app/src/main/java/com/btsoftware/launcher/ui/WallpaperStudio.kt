@@ -7,7 +7,9 @@ import android.graphics.Color as AndroidColor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -38,7 +40,12 @@ fun WallpaperStudio(onClose: () -> Unit) {
                         runCatching { context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } }.getOrNull()
                     }
                 }
-                preview?.let { Image(it.asImageBitmap(), contentDescription = "Wallpaper preview", modifier = Modifier.fillMaxWidth().weight(1f)) }
+                preview?.let { bitmap ->
+                    Box(Modifier.fillMaxWidth().weight(1f).aspectRatio(context.resources.displayMetrics.widthPixels.toFloat() / context.resources.displayMetrics.heightPixels.toFloat())) {
+                        Image(bitmap.asImageBitmap(), contentDescription = "Wallpaper preview", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        if (dim > 0f) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = dim / 100f)))
+                    }
+                }
             }
             Text("Dim overlay: ${dim.toInt()}%"); Slider(dim, { dim = it }, valueRange = 0f..60f)
             Text("Blur: ${blur.toInt()} dp"); Slider(blur, { blur = it }, valueRange = 0f..20f)

@@ -21,6 +21,7 @@ fun BTControlCenter(config: LauncherConfig, update: (LauncherConfig) -> Unit, on
     val tabs = listOf("Modules", "Sidebar & Gestures", "Themes & Wallpaper", "BT Shield & Cleaner")
     var selected by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val phonePermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     val iconPackRepository = remember { IconPackRepository(context) }
     var iconPacks by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
     LaunchedEffect(selected) { if (selected == 2) iconPacks = withContext(Dispatchers.IO) { iconPackRepository.findInstalledPacks() } }
@@ -96,6 +97,11 @@ fun BTControlCenter(config: LauncherConfig, update: (LauncherConfig) -> Unit, on
                     }
                     else -> {
                         BTShieldPanel()
+                        Button(onClick = {
+                            if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                android.widget.Toast.makeText(context, "Call state monitoring enabled", android.widget.Toast.LENGTH_SHORT).show()
+                            } else phonePermission.launch(android.Manifest.permission.READ_PHONE_STATE)
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Enable incoming-call status") }
                         Button(onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) } }) { Text("App permissions & battery settings") }
                         Button(onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }) { Text("Notification access") }
                         Button(onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }) { Text("Accessibility shortcuts") }

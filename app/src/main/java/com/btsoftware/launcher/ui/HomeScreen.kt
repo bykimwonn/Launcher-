@@ -4,7 +4,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,6 +36,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.btsoftware.launcher.IconMemoryCache
 import com.btsoftware.launcher.data.*
+import com.btsoftware.launcher.data.AppPlacement
 import com.btsoftware.launcher.system.AppSearch
 import com.btsoftware.launcher.system.IconPackRepository
 import com.btsoftware.launcher.system.QuickMath
@@ -46,7 +48,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun HomeScreen(
     apps: List<AppInfo>, battery: BatteryTelemetry, media: MediaTelemetry,
-    widgetHost: com.btsoftware.launcher.system.BTAppWidgetHost, unreadCount: Int, network: NetworkTelemetry,
+    widgetHost: com.btsoftware.launcher.system.BTAppWidgetHost, unreadCount: Int, network: NetworkTelemetry, callState: Int,
     config: LauncherConfig, metrics: PerfMetrics, onUpdate: (LauncherConfig) -> Unit,
     onBoost: () -> Unit, onLock: () -> Unit, onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit, onMediaPrevious: () -> Unit, onMediaSeek: (Long) -> Unit
@@ -55,12 +57,26 @@ fun HomeScreen(
     var settings by remember { mutableStateOf(false) }
     var wallpaper by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
+    var arranging by remember { mutableStateOf<AppInfo?>(null) }
+    var placements by remember { mutableStateOf(emptyList<AppPlacement>()) }
     var drag by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val launcherDao = remember { BTLauncherDatabase.get(context).launcherDao() }
     val iconPackRepository = remember { IconPackRepository(context) }
-    val filtered = remember(apps, search) { apps.filter { AppSearch.matches(it, search) } }
+    LaunchedEffect(apps) { placements = withContext(Dispatchers.IO) { launcherDao.placements() } }
+    val placementMap = remember(placements) { placements.associateBy { it.packageName } }
+    val homeApps = remember(apps, placements) {
+        apps.sortedWith(compareBy<AppInfo>(
+            { placementMap[it.packageName]?.page ?: Int.MAX_VALUE },
+            { placementMap[it.packageName]?.cellY ?: Int.MAX_VALUE },
+            { placementMap[it.packageName]?.cellX ?: Int.MAX_VALUE },
+            { it.label.lowercase() }
+        )).filterNot { placementMap[it.packageName]?.hidden == true }
+            .map { app -> app.copy(label = placementMap[app.packageName]?.customLabel?.takeIf { it.isNotBlank() } ?: app.label) }
+    }
+    val filtered = remember(homeApps, search) { homeApps.filter { AppSearch.matches(it, search) } }
     val pageCapacity = (config.gridColumns * config.gridRows).coerceAtLeast(1)
     val pages = ((filtered.size + pageCapacity - 1) / pageCapacity).coerceAtLeast(1)
     val pager = rememberPagerState(pageCount = { pages + 2 })
@@ -115,6 +131,8 @@ fun HomeScreen(
                 }
             }
             if (config.islandEnabled) BTIsland(activeMessage = when {
+                callState == android.telephony.TelephonyManager.CALL_STATE_RINGING -> "Incoming call • open BT Phone to answer"
+                callState == android.telephony.TelephonyManager.CALL_STATE_OFFHOOK -> "Call in progress"
                 media.playing && media.title.isNotBlank() -> "♫ ${media.title} — ${media.artist}"
                 config.chargingAlarmEnabled && battery.charging && battery.percent >= config.targetCharge -> "Target charge reached — unplug charger"
                 battery.charging -> "Charging ${battery.percent}% • ${"%.1f".format(battery.watts)} W"
@@ -127,7 +145,10 @@ fun HomeScreen(
                     val pageApps = filtered.drop(page * pageCapacity).take(pageCapacity)
                     LazyVerticalGrid(columns = GridCells.Fixed(config.gridColumns), modifier = Modifier.fillMaxSize().padding(top = 14.dp),
                         contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(pageApps, key = { it.packageName }) { app -> AppTile(app, config.iconMask, config.iconPackPackage, iconPackRepository) { launchApp(context, app) } }
+                        items(pageApps, key = { it.packageName }) { app ->
+                            AppTile(app, config.iconMask, config.iconPackPackage, iconPackRepository,
+                                onClick = { launchApp(context, app) }, onLongClick = { arranging = app })
+                        }
                     }
                 } else if (page == pages) {
                     Column(Modifier.fillMaxSize().padding(vertical = 12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -163,11 +184,19 @@ fun HomeScreen(
         if (drawer) AppVaultDrawer(apps, { launchApp(context, it); drawer = false }, { drawer = false })
         if (settings) BTControlCenter(config, onUpdate, { settings = false }, { wallpaper = true; settings = false })
         if (wallpaper) WallpaperStudio { wallpaper = false }
+        arranging?.let { app ->
+            AppPlacementEditor(app, placementMap[app.packageName], onDismiss = { arranging = null }) { placement ->
+                scope.launch {
+                    placements = withContext(Dispatchers.IO) { launcherDao.removePlacement(placement.packageName); launcherDao.savePlacement(placement); launcherDao.placements() }
+                    arranging = null
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun AppTile(app: AppInfo, iconMask: String, iconPackPackage: String, iconPacks: IconPackRepository, onClick: () -> Unit) {
+private fun AppTile(app: AppInfo, iconMask: String, iconPackPackage: String, iconPacks: IconPackRepository, onClick: () -> Unit, onLongClick: () -> Unit) {
     val context = LocalContext.current
     val iconShape = when (iconMask) {
         "Circle" -> CircleShape
@@ -184,7 +213,7 @@ private fun AppTile(app: AppInfo, iconMask: String, iconPackPackage: String, ico
                 ?.also { IconMemoryCache.put(cacheKey, it) }
         }
     }
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (bitmap != null) Image(bitmap!!.asImageBitmap(), contentDescription = app.label, modifier = Modifier.size(52.dp).clip(iconShape))
         else Box(Modifier.size(52.dp).clip(iconShape).background(Color(0xAA353640)), contentAlignment = Alignment.Center) { Text(app.label.take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge) }
         Spacer(Modifier.height(4.dp))

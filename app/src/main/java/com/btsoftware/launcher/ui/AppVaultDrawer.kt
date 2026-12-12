@@ -2,6 +2,8 @@ package com.btsoftware.launcher.ui
 
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -26,6 +28,7 @@ fun AppVaultDrawer(apps: List<AppInfo>, onLaunch: (AppInfo) -> Unit, onClose: ()
     val scope = rememberCoroutineScope()
     var category by remember { mutableStateOf("All") }
     var query by remember { mutableStateOf("") }
+    var letter by remember { mutableStateOf<Char?>(null) }
     var hiddenMode by remember { mutableStateOf(false) }
     var pinDialog by remember { mutableStateOf(false) }
     var pin by remember { mutableStateOf("") }
@@ -37,7 +40,8 @@ fun AppVaultDrawer(apps: List<AppInfo>, onLaunch: (AppInfo) -> Unit, onClose: ()
     val categories = listOf("All", "AI & Dev", "Study", "Tools", "Media", "Social")
     val visibleBase = if (hiddenMode) apps.filter { it.packageName in hidden } else apps.filterNot { it.packageName in hidden }
     val shown = visibleBase.filter { app ->
-        (query.isBlank() || app.label.contains(query, true) || app.packageName.contains(query, true)) && (hiddenMode || when (category) {
+        (query.isBlank() || app.label.contains(query, true) || app.packageName.contains(query, true)) &&
+            (letter == null || app.label.firstOrNull()?.uppercaseChar() == letter) && (hiddenMode || when (category) {
             "AI & Dev" -> listOf("ai", "dev", "studio", "code").any { app.label.contains(it, true) }
             "Study" -> listOf("learn", "study", "school", "book").any { app.label.contains(it, true) }
             "Tools" -> listOf("tool", "setting", "file", "calculator").any { app.label.contains(it, true) }
@@ -52,15 +56,19 @@ fun AppVaultDrawer(apps: List<AppInfo>, onLaunch: (AppInfo) -> Unit, onClose: ()
                 Text(if (hiddenMode) "Hidden apps vault" else "App Vault", style = MaterialTheme.typography.headlineMedium)
                 Row {
                     TextButton(onClick = {
-                        if (hiddenMode) hiddenMode = false else { pin = ""; confirmPin = ""; pinError = ""; pinDialog = true }
+                        if (hiddenMode) { hiddenMode = false; letter = null } else { letter = null; pin = ""; confirmPin = ""; pinError = ""; pinDialog = true }
                     }) { Text(if (hiddenMode) "Lock" else "Vault") }
                     TextButton(onClick = onClose) { Text("Done") }
                 }
             }
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search apps") })
+            OutlinedTextField(query, { query = it; letter = null }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search apps") })
             if (!hiddenMode) {
                 ScrollableTabRow(selectedTabIndex = categories.indexOf(category), edgePadding = 0.dp) {
                     categories.forEach { item -> Tab(selected = item == category, onClick = { category = item }, text = { Text(item) }) }
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    TextButton(onClick = { letter = null }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("All") }
+                    ('A'..'Z').forEach { character -> TextButton(onClick = { letter = character }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(character.toString()) } }
                 }
             }
             LazyVerticalGrid(columns = GridCells.Adaptive(82.dp), contentPadding = PaddingValues(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

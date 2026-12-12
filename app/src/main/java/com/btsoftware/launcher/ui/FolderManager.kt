@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateSet
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -52,23 +53,39 @@ fun FolderManager(apps: List<AppInfo>, dao: LauncherDao, onLaunch: (AppInfo) -> 
 @Composable
 private fun FolderEditor(apps: List<AppInfo>, folder: StoredFolder?, onDismiss: () -> Unit, onLaunch: ((AppInfo) -> Unit)? = null, onSave: (String, Set<String>) -> Unit) {
     var name by remember(folder?.id) { mutableStateOf(folder?.name.orEmpty()) }
-    val selected = remember(folder?.id) { mutableStateSetOf<String>().apply { addAll(folder?.packageNames.orEmpty().split('|').filter { it.isNotBlank() }) } }
-    var viewApps by remember { mutableStateOf(false) }
+    val selected: SnapshotStateSet<String> = remember(folder?.id) {
+        mutableStateSetOf<String>().apply {
+            addAll(folder?.packageNames.orEmpty().split('|').filter { it.isNotBlank() })
+        }
+    }
+    var editingApps by remember(folder?.id) { mutableStateOf(folder == null) }
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (folder == null) "New folder" else "Edit ${folder.name}", style = MaterialTheme.typography.titleLarge)
                 OutlinedTextField(name, { name = it }, label = { Text("Folder name") }, singleLine = true)
                 Text("${selected.size} selected apps")
-                if (folder != null && !viewApps) TextButton(onClick = { viewApps = true }) { Text("Open folder apps") }
-                if (viewApps || folder == null) {
+                if (folder != null) {
+                    TextButton(onClick = { editingApps = !editingApps }) {
+                        Text(if (editingApps) "Choose folder apps" else "Edit folder apps")
+                    }
+                }
+                if (editingApps) {
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(apps, key = { it.packageName }) { app ->
+                        items(items = apps, key = { app: AppInfo -> app.packageName }) { app ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                TextButton(onClick = { if (folder != null && app.packageName in selected) onLaunch?.invoke(app) else if (app.packageName in selected) selected.remove(app.packageName) else selected.add(app.packageName) }) {
-                                    Text(app.label, maxLines = 1)
-                                }
-                                Checkbox(app.packageName in selected, { checked -> if (checked) selected.add(app.packageName) else selected.remove(app.packageName) })
+                                Text(app.label, modifier = Modifier.weight(1f), maxLines = 1)
+                                Checkbox(checked = app.packageName in selected, onCheckedChange = { checked ->
+                                    if (checked) selected.add(app.packageName) else selected.remove(app.packageName)
+                                })
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(items = apps.filter { it.packageName in selected }, key = { app: AppInfo -> app.packageName }) { app ->
+                            TextButton(onClick = { onLaunch?.invoke(app) }, modifier = Modifier.fillMaxWidth()) {
+                                Text(app.label, maxLines = 1)
                             }
                         }
                     }
