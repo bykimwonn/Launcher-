@@ -49,7 +49,7 @@ fun EdgeSidebar(modifier: Modifier = Modifier, onLock: () -> Unit) {
 }
 
 fun launchAssistant(context: Context, voice: Boolean) {
-    val intent = Intent(if (voice) Intent.ACTION_VOICE_ASSIST else Intent.ACTION_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val intent = Intent(if (voice) "android.intent.action.VOICE_ASSIST" else Intent.ACTION_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     if (runCatching { context.startActivity(intent); true }.getOrDefault(false)) return
     runCatching { context.startActivity(context.packageManager.getLaunchIntentForPackage("com.google.android.apps.bard")?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return) }
 }
