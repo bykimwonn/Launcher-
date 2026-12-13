@@ -63,4 +63,4 @@ jobs:
           name: bt-launcher-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
