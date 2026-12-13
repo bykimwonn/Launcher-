@@ -6,7 +6,7 @@ Native Kotlin/Jetpack Compose launcher by Bongani Tshuma (`com.btsoftware.launch
 
 Use Android Studio with Android SDK 35 and JDK 17, or the GitHub Actions workflow `.github/workflows/build-apk.yml`. CI installs Gradle 8.9, Android platform/build-tools 35, creates a short-lived CI signing key, and assembles the optimized release APK. The current CI key is for validation only; a store release must use the publisher's protected key. Local release builds accept `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, and `RELEASE_KEY_PASSWORD` Gradle properties.
 
-The release build uses R8 optimization/resource shrinking and ProfileInstaller. Baseline profile source is in `app/src/main/baseline-prof.txt`.
+The release build uses R8 optimization/resource shrinking and ProfileInstaller. Baseline profile source is in `app/src/main/baseline-prof.txt`. CI release APK artifacts are retained for one day; download them promptly after a successful run.
 
 ## Implemented
 
